@@ -99,6 +99,7 @@
       --muted: #a9bad9;
       --primary: #62d0ff;
       --primary-2: #9c7bff;
+      --accent-grad: linear-gradient(90deg, var(--primary), var(--primary-2));
       --success: #7df0b8;
       --shadow: 0 20px 50px rgba(0,0,0,0.35);
       --radius-sm: 10px;
@@ -236,7 +237,7 @@
     .nav a:hover,
     .button:hover {
       background: rgba(255,255,255,0.08);
-      border-color: var(--line);
+      border-color: rgba(156,123,255,0.45);
       transform: translateY(-1px);
     }
 
@@ -397,6 +398,19 @@
       margin: 0;
       font-size: clamp(1.7rem, 2.5vw, 2.4rem);
       letter-spacing: -0.03em;
+      position: relative;
+      padding-left: 16px;
+    }
+
+    .section-title h2::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0.12em;
+      bottom: 0.12em;
+      width: 4px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-grad);
     }
 
     .section-title p {
