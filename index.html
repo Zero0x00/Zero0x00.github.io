@@ -457,9 +457,24 @@
     .timeline {
       display: grid;
       gap: 16px;
+      position: relative;
+      padding-left: 28px;
+    }
+
+    .timeline::before {
+      content: "";
+      position: absolute;
+      left: 7px;
+      top: 12px;
+      bottom: 12px;
+      width: 2px;
+      border-radius: var(--radius-pill);
+      background: linear-gradient(180deg, var(--primary), var(--primary-2));
+      opacity: .4;
     }
 
     .timeline-item {
+      position: relative;
       display: grid;
       grid-template-columns: 180px 1fr;
       gap: 18px;
@@ -467,6 +482,19 @@
       border: 1px solid var(--line);
       background: var(--surface);
       border-radius: var(--radius-lg);
+    }
+
+    .timeline-item::before {
+      content: "";
+      position: absolute;
+      left: -26px;
+      top: 25px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--primary);
+      border: 3px solid var(--bg);
+      box-shadow: 0 0 0 1px rgba(98,208,255,.45);
     }
 
     .time {
