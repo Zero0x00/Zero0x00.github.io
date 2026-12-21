@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Supply Chain Security Series, Part 1: Open-Source Dependencies | Mohammad Arif</title>
+  <meta name="description" content="A hands-on walkthrough of open-source dependency security: build a tiny app, see direct vs transitive dependencies, generate an SBOM, scan it, and prioritize what to fix with CVSS, npm audit, CISA KEV, EPSS, SSVC and NIST LEV — plus reachability, dev dependencies and the limits scanners hit." />
+  <meta name="author" content="Mohammad Arif" />
+  <link rel="canonical" href="https://mohdarif.com/notes/supply-chain/part-1-software-supply-chain.html" />
+  <meta property="og:title" content="Supply Chain Security Series, Part 1: Open-Source Dependencies" />
+  <meta property="og:description" content="From a two-line package.json to thirty findings: generate an SBOM, scan it, and decide what to actually fix with CVSS, KEV, EPSS, SSVC and LEV." />
+  <meta property="og:type" content="article" />
+  <meta property="og:image" content="https://mohdarif.com/og-image.png" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <style>
+    :root {
+      --bg: #0b1120; --text: #e5e7eb; --muted: #9ca3af; --line: rgba(148,163,184,.28);
+      --accent: #38bdf8; --accent2: #a78bfa; --good: #34d399; --bad: #fb7185; --warn: #fbbf24; --code: #050816;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; color: var(--text); font-family: var(--sans); line-height: 1.75; font-size: 1.05rem;
+      background: radial-gradient(circle at 15% 0%, rgba(56,189,248,.16), transparent 26rem),
+                  radial-gradient(circle at 85% 0%, rgba(167,139,250,.13), transparent 24rem), var(--bg);
+    }
+    a { color: #7dd3fc; }
+    .wrap { max-width: 780px; margin: 0 auto; padding: 28px 20px 70px; }
+    .back { font-size: .9rem; text-decoration: none; color: var(--muted); }
+    .back:hover { color: #fff; }
+    header { margin: 34px 0 30px; padding-bottom: 26px; border-bottom: 1px solid var(--line); }
+    .eyebrow { color: var(--accent); font-weight: 800; letter-spacing: .12em; text-transform: uppercase; font-size: .76rem; }
+    h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.1; letter-spacing: -.03em; margin: 10px 0 14px; }
+    .sub { color: #cbd5e1; font-size: 1.15rem; margin: 0 0 14px; }
+    .byline { color: var(--muted); font-size: .88rem; }
+    h2 { font-size: 1.6rem; letter-spacing: -.02em; margin: 2.8rem 0 .6rem; line-height: 1.25; }
+    h3 { font-size: 1.12rem; margin: 1.8rem 0 .2rem; color: #fff; }
+    p { margin: .7rem 0; color: #d1d5db; }
+    code { font-family: var(--mono); font-size: .88em; background: rgba(148,163,184,.15); padding: 2px 6px; border-radius: 5px; color: #e0f2fe; }
+    pre { background: var(--code); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; overflow-x: auto; line-height: 1.6; margin: 1rem 0; }
+    pre code { background: none; padding: 0; font-size: .85rem; color: #dbeafe; }
+    .box { border-left: 4px solid var(--accent); background: rgba(56,189,248,.08); padding: 14px 18px; border-radius: 0 12px 12px 0; margin: 1.3rem 0; }
+    .box p { margin: .3rem 0; }
+    .box strong { color: #fff; }
+    .warnbox { border-left: 4px solid var(--warn); background: rgba(251,191,36,.08); padding: 14px 18px; border-radius: 0 12px 12px 0; margin: 1.3rem 0; }
+    .warnbox strong { color: #fff; }
+    ol, ul { padding-left: 1.3rem; } li { margin: .4rem 0; color: #d1d5db; }
+    table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: .93rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: #fff; }
+    .tbl { overflow-x: auto; }
+    .check { padding-left: 0; } .check li { list-style: none; }
+    .check li::before { content: "☐ "; color: var(--accent); }
+
+    /* terminal "screenshot" card */
+    .term { background: #050816; border: 1px solid var(--line); border-radius: 12px; margin: 1.2rem 0; overflow: hidden; }
+    .term-bar { display: flex; align-items: center; padding: 9px 13px; border-bottom: 1px solid var(--line); background: rgba(148,163,184,.05); }
+    .term-bar i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; margin-right: 7px; }
+    .term-bar .r { background: #fb7185; } .term-bar .y { background: #fbbf24; } .term-bar .g { background: #34d399; }
+    .term-bar span { margin-left: 10px; color: var(--muted); font-size: .76rem; font-family: var(--mono); }
+    .term pre { margin: 0; border: 0; border-radius: 0; background: transparent; font-size: .82rem; }
+    .term .cmd { color: #7dd3fc; } .term .cmd::before { content: "$ "; color: var(--good); }
+    .term .dim { color: #6b7280; }
+    .sv-c { color: #fb7185; font-weight: 700; } .sv-h { color: #fb7185; } .sv-m { color: #fbbf24; } .sv-l { color: #9ca3af; }
+
+    figure { margin: 1.6rem 0; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: rgba(5,8,22,.55); }
+    figure svg { display: block; width: 100%; height: auto; }
+    figcaption { color: var(--muted); font-size: .85rem; margin-top: 10px; line-height: 1.5; }
+    svg text { fill: var(--text); font-family: var(--sans); font-size: 13px; }
+    svg .t-s { font-size: 11px; fill: #cbd5e1; }
+    svg .t-h { font-size: 11px; font-weight: 800; letter-spacing: .1em; fill: var(--accent); }
+    svg .t-b { font-weight: 700; }
+    svg .n { fill: #111b2e; stroke: rgba(148,163,184,.5); stroke-width: 1.2; }
+    svg .hl { fill: rgba(56,189,248,.14); stroke: var(--accent); stroke-width: 1.6; }
+    svg .core { fill: rgba(167,139,250,.16); stroke: var(--accent2); stroke-width: 1.8; }
+    svg .risk { fill: rgba(251,113,133,.12); stroke: var(--bad); stroke-width: 1.5; }
+    svg .ok { fill: rgba(52,211,153,.12); stroke: var(--good); stroke-width: 1.2; }
+    svg .warn { fill: rgba(251,191,36,.14); stroke: var(--warn); stroke-width: 1.4; }
+    svg .ln { stroke: #94a3b8; stroke-width: 1.4; fill: none; }
+    svg .lnd { stroke: #6b7280; stroke-width: 1.3; fill: none; stroke-dasharray: 5 5; }
+    svg .ar { fill: #94a3b8; }
+    footer { margin-top: 3rem; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
+    @media (max-width: 600px) { body { font-size: 1rem; } }
+  </style>
+  <meta property="article:published_time" content="2026-12-20" />
+  <meta property="article:modified_time" content="2026-12-21" />
+  <meta property="article:author" content="https://mohdarif.com/" />
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Supply Chain Security Series, Part 1: Open-Source Dependencies",
+  "description": "A hands-on walkthrough of open-source dependency security: build a tiny app, see direct vs transitive dependencies, generate an SBOM, scan it, and prioritize what to fix with CVSS, npm audit, CISA KEV, EPSS, SSVC and NIST LEV, plus reachability and dev dependencies.",
+  "url": "https://mohdarif.com/notes/supply-chain/part-1-software-supply-chain.html",
+  "mainEntityOfPage": "https://mohdarif.com/notes/supply-chain/part-1-software-supply-chain.html",
+  "datePublished": "2026-12-20",
+  "dateModified": "2026-12-21",
+  "inLanguage": "en-US",
+  "image": "https://mohdarif.com/og-image.png",
+  "author": {
+    "@type": "Person",
+    "@id": "https://mohdarif.com/#person",
+    "name": "Mohammad Arif",
+    "url": "https://mohdarif.com/"
+  },
+  "publisher": { "@id": "https://mohdarif.com/#person" },
+  "isPartOf": { "@id": "https://mohdarif.com/notes/#blog" },
+  "articleSection": "Supply Chain Security",
+  "keywords": [
+    "open-source dependency security","SBOM","transitive dependencies","npm audit","CVSS","CISA KEV","EPSS","SSVC","NIST LEV","reachability analysis","syft","grype"
+  ]
+}
+  </script>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="/">← mohdarif.com</a> · <a class="back" href="/notes/">All notes</a>
+
+  <header>
+    <div class="eyebrow">Supply Chain Security Series · Part 1</div>
+    <h1>Open-Source Dependencies: From SBOM to What to Fix</h1>
+    <p class="sub">Two lines in a <code>package.json</code>, six packages installed, thirty known vulnerabilities — and none of them in code I wrote. Let's work it end to end.</p>
+    <div class="byline">By Mohammad Arif · 20 min read · <a href="what-is-supply-chain-security.html">Start with the series overview</a></div>
+  </header>
+
+  <p>Here is a service that does exactly one thing: fetch a URL and return its page title. About forty lines of my code, and two dependencies I chose on purpose. By the time it runs, it carries <strong>six</strong> packages and, depending on which scanner you trust, between three and thirty known vulnerabilities — not one of them in code I wrote.</p>
+  <p>That gap is the open-source dependency problem in one screen. This post works it from end to end on that real app: see the dependency tree, generate the inventory, scan it, and — the part most guides skip — decide what actually deserves your attention, because "patch all thirty" is not a plan. Everything below is real output from the toolchain, not an illustration.</p>
+
+  <div class="box">
+    <p><strong>The short version.</strong> A two-dependency app installs six packages and surfaces thirty known vulnerabilities, none of them in your code. Generate an SBOM, scan it, then rank by exploitation signals (KEV, EPSS, LEV) rather than raw CVSS severity. Most findings turn out to be unreachable, never shipped, or not fixable by upgrading — so the job is triage, not panic. Every figure below is real output captured from the demo app on the date shown.</p>
+    <p><strong>Jump to:</strong> <a href="#tree">dependency tree</a> · <a href="#sbom">SBOM</a> · <a href="#scan">scanning &amp; sources</a> · <a href="#prioritize">what to fix first</a> · <a href="#limits">what scanners miss</a> · <a href="#recipe">the recipe</a></p>
+  </div>
+
+  <h2 id="tree">1. The app, and where the code comes from</h2>
+  <p>The whole project is a <code>package.json</code> and one file. I deliberately pinned an old <code>axios</code> so the tree has something to find.</p>
+<pre><code>// package.json
+{
+  "name": "linkpreview",
+  "dependencies":    { "axios": "0.19.0" },
+  "devDependencies": { "lodash": "4.17.11" }
+}</code></pre>
+  <div class="box"><p><strong>Run it yourself.</strong> The full app — <code>package.json</code>, <code>index.js</code> and a reproduce script — lives in the <a href="https://github.com/Zero0x00/Zero0x00.github.io/tree/main/notes/supply-chain/linkpreview-demo">linkpreview-demo</a> folder. Clone it and the commands in this post reproduce the same tree, SBOM and scans.</p></div>
+
+  <p>Two declared dependencies. Now look at what actually landed in <code>node_modules</code>:</p>
+
+  <div class="term">
+    <div class="term-bar"><i class="r"></i><i class="y"></i><i class="g"></i><span>linkpreview — npm ls --all</span></div>
+<pre><code><span class="cmd">npm ls --all</span>
+linkpreview@1.0.0
++-- axios@0.19.0
+| +-- follow-redirects@1.5.10
+| | `-- debug@3.1.0
+| |   `-- ms@2.0.0
+| `-- is-buffer@2.0.5
+`-- lodash@4.17.11</code></pre>
+  </div>
+
+  <p>I chose two packages; I installed six. The four I never chose — <code>follow-redirects</code>, <code>debug</code>, <code>ms</code>, <code>is-buffer</code> — are <strong>transitive</strong> dependencies: things my dependencies depend on. In a real app this list is not six, it is six hundred, and the ratio holds: you pick a handful and inherit a forest.</p>
+
+  <figure><svg viewBox="0 0 760 330" role="img" aria-label="Dependency graph: the app declares axios and lodash; axios pulls in follow-redirects, is-buffer, debug and ms">
+<defs><marker id="d1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<rect class="core" x="18" y="128" width="132" height="54" rx="12"/><text x="84" y="150" text-anchor="middle" class="t-b">linkpreview</text><text x="84" y="168" text-anchor="middle" class="t-s">your code</text>
+<rect class="risk" x="196" y="54" width="140" height="48" rx="10"/><text x="266" y="75" text-anchor="middle" class="t-b">axios 0.19.0</text><text x="266" y="92" text-anchor="middle" class="t-s">direct · vulnerable</text>
+<rect class="risk" x="196" y="214" width="140" height="48" rx="10" style="stroke-dasharray:5 4"/><text x="266" y="235" text-anchor="middle" class="t-b">lodash 4.17.11</text><text x="266" y="252" text-anchor="middle" class="t-s">dev-only · vulnerable</text>
+<rect class="risk" x="384" y="28" width="150" height="46" rx="10"/><text x="459" y="48" text-anchor="middle" class="t-b">follow-redirects</text><text x="459" y="65" text-anchor="middle" class="t-s">transitive · vulnerable</text>
+<rect class="n" x="384" y="92" width="150" height="46" rx="10"/><text x="459" y="113" text-anchor="middle" class="t-b">is-buffer</text><text x="459" y="130" text-anchor="middle" class="t-s">transitive</text>
+<rect class="n" x="582" y="28" width="150" height="46" rx="10"/><text x="657" y="49" text-anchor="middle" class="t-b">debug</text><text x="657" y="66" text-anchor="middle" class="t-s">transitive</text>
+<rect class="n" x="582" y="92" width="150" height="46" rx="10"/><text x="657" y="113" text-anchor="middle" class="t-b">ms</text><text x="657" y="130" text-anchor="middle" class="t-s">transitive</text>
+<path class="ln" d="M150 148L192 80" marker-end="url(#d1)"/>
+<path class="lnd" d="M150 162L192 234" marker-end="url(#d1)"/>
+<path class="ln" d="M336 70L380 54" marker-end="url(#d1)"/>
+<path class="ln" d="M336 82L380 112" marker-end="url(#d1)"/>
+<path class="ln" d="M534 51H578" marker-end="url(#d1)"/>
+<path class="ln" d="M534 92L578 108" marker-end="url(#d1)"/>
+<text x="18" y="300" class="t-s">Solid line = ships to production.  Dashed = dev-only.  Red outline = carries known vulnerabilities.</text>
+</svg><figcaption>Figure 1. You declared two dependencies and installed six. The four you never chose are transitive. Three of the six carry known vulnerabilities — and one of those three (lodash) never ships to production at all.</figcaption></figure>
+
+  <h2 id="sbom">2. Generate the inventory: the SBOM</h2>
+  <p>Before you can secure a dependency, you have to admit it exists. A <strong>Software Bill of Materials</strong> (SBOM) is a machine-readable list of every component in a build, with versions, hashes and package URLs. The two formats you will meet are <strong>CycloneDX</strong> and <strong>SPDX</strong>. Modern <code>npm</code> can emit one directly; <a href="https://github.com/anchore/syft" target="_blank" rel="noopener">Syft</a> does it for almost any ecosystem and from built images.</p>
+
+  <div class="term">
+    <div class="term-bar"><i class="r"></i><i class="y"></i><i class="g"></i><span>linkpreview — npm sbom (CycloneDX)</span></div>
+<pre><code><span class="cmd">npm sbom --sbom-format cyclonedx | jq</span>
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "metadata": { "timestamp": "2026-12-21T06:22:21Z",
+                "tools": [{ "vendor": "npm", "name": "cli", "version": "11.1.0" }] },
+  "components": [
+    { "type": "library", "name": "follow-redirects", "version": "1.5.10",
+      "scope": "required", "purl": "pkg:npm/follow-redirects@1.5.10" },
+    { "type": "library", "name": "lodash", "version": "4.17.11",
+      "scope": "optional", "purl": "pkg:npm/lodash@4.17.11" }
+<span class="dim">    ... 4 more components ...</span>
+  ]
+}</code></pre>
+  </div>
+
+  <p>Two details worth pausing on. The <code>purl</code> (package URL) is the stable key every scanner uses to match a component against vulnerability data — it is why the SBOM is useful rather than decorative. And notice <code>lodash</code> is tagged <code>scope: optional</code>: that is how <code>npm</code> encodes a dev dependency in CycloneDX. Hold on to that; it matters in section 5.</p>
+  <div class="box"><p><strong>Generate the SBOM from the built artifact, not the source tree.</strong> An SBOM taken from your source folder lists build and test tooling that never ships, so you end up chasing vulnerabilities that cannot reach production. Generate it from the final image or bundle, store it <em>with</em> the release, and feed it into one place you can query across every service. The value shows up the day the next Log4Shell lands and you need to answer "which of our builds contain it?" in minutes, not weeks.</p></div>
+
+  <h2 id="scan">3. Scan it</h2>
+  <p>Scanning joins your SBOM to vulnerability databases. The closest tool to hand is the one built into your package manager.</p>
+
+  <div class="term">
+    <div class="term-bar"><i class="r"></i><i class="y"></i><i class="g"></i><span>linkpreview — npm audit</span></div>
+<pre><code><span class="cmd">npm audit</span>
+# npm audit report
+
+axios  &lt;=0.32.0  — <span class="sv-h">Severity: high</span>
+  <span class="dim">26 advisories (SSRF, prototype pollution, ReDoS, credential leak …)</span>
+  fix available via `npm audit fix --force`  <span class="dim"># installs axios@0.21.4, breaking</span>
+
+follow-redirects  &lt;=1.15.5  — <span class="sv-h">Severity: high</span>  <span class="dim">(5 advisories)</span>
+lodash  &lt;=4.17.23  — <span class="sv-c">Severity: critical</span>  <span class="dim">(6 advisories)</span>
+
+<span class="sv-c">3 vulnerabilities (2 high, 1 critical)</span></code></pre>
+  </div>
+
+  <p>Three vulnerable packages. But <code>npm audit</code> counts <em>packages</em>; the advisories underneath number 37. Point a second scanner at the same tree and you get a third number. Here is <a href="https://github.com/anchore/grype" target="_blank" rel="noopener">Grype</a>, which counts individual advisory-to-version matches and — importantly — shows an exploitation signal next to each one:</p>
+
+  <div class="term">
+    <div class="term-bar"><i class="r"></i><i class="y"></i><i class="g"></i><span>linkpreview — grype dir:.</span></div>
+<pre><code><span class="cmd">grype dir:.</span>
+NAME              INSTALLED  FIXED-IN  VULNERABILITY        SEVERITY     EPSS         RISK
+axios             0.19.0     0.32.0    GHSA-pjwm-pj3p-43mv  <span class="sv-h">High</span>     12.3% (96th)  9.9
+axios             0.19.0     0.21.2    GHSA-cph5-m8f7-6c5x  <span class="sv-h">High</span>      8.5% (95th)  6.4
+axios             0.19.0     0.32.0    GHSA-hfxv-24rg-xrqf  <span class="sv-h">High</span>      5.3% (93rd)  4.0
+follow-redirects  1.5.10     1.14.7    GHSA-74fj-2j2h-c42q  <span class="sv-h">High</span>      2.6% (86th)  2.0
+axios             0.19.0     0.21.1    GHSA-4w2v-q235-vp99  <span class="sv-m">Medium</span>    2.4% (84th)  1.3
+axios             0.19.0     0.31.0    GHSA-fvcv-3m26-pcqx  <span class="sv-m">Medium</span>    2.2% (83rd)  1.1
+<span class="dim">… 30 findings total: 12 High, 17 Medium, 1 Low · 0 in CISA KEV</span></code></pre>
+  </div>
+
+  <h3>Where the data comes from</h3>
+  <p>The two tools also disagree because they draw on <em>different advisory databases</em>. A scanner is only as good as its feed, and the feeds differ in coverage, speed, and how precisely they describe which versions are affected. <code>npm audit</code> uses the GitHub Advisory Database; Grype blends several. Knowing the sources tells you which false positives and blind spots to expect.</p>
+  <div class="tbl"><table>
+    <tr><th>Source</th><th>What it is</th><th>Strengths</th><th>Watch-outs</th><th>Open-source tools that feed on it</th></tr>
+    <tr><td><strong>NVD</strong><br><span class="sv-l">NIST</span></td><td>The US government CVE database; enriches CVEs with CVSS and CPE identifiers.</td><td>Authoritative CVE reference, standard CVSS scores, near-universal coverage.</td><td>Slow to publish and enrich (a real backlog since 2024); CPE version matching is coarse for packages, so it over- and under-matches.</td><td><code>OWASP Dependency-Check</code>, <code>Grype</code>, <code>Trivy</code></td></tr>
+    <tr><td><strong>GitHub</strong><br><span class="sv-l">GHSA</span></td><td>Curated advisories that power Dependabot and <code>npm audit</code>; has CVE-linked and GHSA-only entries.</td><td>Ecosystem-aware (npm, PyPI, Maven, Go…), fast, precise affected-version ranges, free API.</td><td>Only covers supported ecosystems; some editorial variance; GitHub-centric.</td><td><code>npm audit</code>, <code>Grype</code>, <code>Trivy</code>, Dependabot</td></tr>
+    <tr><td><strong>OSV</strong><br><span class="sv-l">Google / open</span></td><td>Open schema (OSV.dev) that aggregates GHSA, PyPA, RustSec, Go, distros and more; used by OSV-Scanner.</td><td>Open and automatable, precise version ranges, broad aggregation, free.</td><td>Quality depends on upstream feeds; newer; coverage uneven across ecosystems.</td><td><code>osv-scanner</code>, <code>Trivy</code>, <code>pip-audit</code></td></tr>
+    <tr><td><strong>Commercial</strong><br><span class="sv-l">Snyk, Mend, OSS Index</span></td><td>Proprietary curated databases, often with earlier disclosure and extra metadata.</td><td>Frequently faster than NVD, curated to cut false positives, fix and reachability guidance.</td><td>Paid and closed; you inherit their triage decisions; some lock-in.</td><td>None — closed CLIs only (e.g. <code>snyk</code>)</td></tr>
+    <tr><td><strong>Ecosystem &amp; distro</strong><br><span class="sv-l">PyPA, RustSec, Red Hat, Debian</span></td><td>Curated per-language or per-distribution trackers.</td><td>Authoritative for their domain; distro trackers know about <em>backported</em> fixes.</td><td>Narrow scope — you need several; distro status often differs from upstream (a CVE can be "fixed" by backport without a version bump).</td><td><code>pip-audit</code> (PyPA), <code>cargo-audit</code> (RustSec), <code>govulncheck</code> (Go), <code>Grype</code>/<code>Trivy</code> (distros)</td></tr>
+  </table></div>
+  <p>The practical takeaway: prefer a scanner backed by <strong>ecosystem-aware</strong> data (GHSA or OSV) over raw NVD/CPE matching, which produces the most noise; and for OS packages, trust the <strong>distro</strong> tracker, because Red Hat marking a CVE "not affected" via a backport is correct even when the version number looks old. Cross-checking two sources is reasonable; treating any single one as complete is not.</p>
+
+  <p>So which number is right? All of them, for different definitions of "a vulnerability." The more useful question is the one the scanners do not answer on their own: <strong>of these thirty, which do you fix first?</strong> Twelve are rated High. Zero are known to be exploited. Most have an exploitation probability under one percent. Severity alone will not sort this list.</p>
+
+  <h2 id="prioritize">4. The real work: deciding what to fix</h2>
+  <p>This is where dependency security is won or lost. A scanner hands you a wall of "High," and if you treat every High as drop-everything, you burn the team out and still miss the one that matters. Six systems try to help you rank. They measure genuinely different things, and the mistake is treating any one as <em>the</em> answer.</p>
+
+  <div class="tbl"><table>
+    <tr><th>System</th><th>What it actually measures</th><th>Output</th><th>Best for / watch out for</th></tr>
+    <tr><td><strong>CVSS</strong><br><span class="sv-l">base score</span></td><td>Intrinsic technical severity — how bad the flaw is <em>if</em> exploited (attack vector, complexity, impact).</td><td>0–10 + label</td><td>Describing worst-case impact. <strong>Not</strong> a probability or a priority; most CVEs land High/Critical, so it barely discriminates.</td></tr>
+    <tr><td><strong>Package-manager audit</strong><br><span class="sv-l">npm/pip/yarn</span></td><td>Your installed versions matched to an advisory database.</td><td>list + severity + fix</td><td>Zero setup and real fix hints. Advisory-DB severity only, no exploitation signal, noisy, and <code>fix --force</code> can break you.</td></tr>
+    <tr><td><strong>CISA KEV</strong></td><td>Vulnerabilities <em>confirmed exploited in the wild</em>.</td><td>in / out (binary)</td><td>Near-zero false positives — if it is here, fix now. Small catalog and it lags; absence means little.</td></tr>
+    <tr><td><strong>EPSS</strong><br><span class="sv-l">FIRST</span></td><td>Probability a vuln will be exploited in the <em>next 30 days</em>, from a daily model.</td><td>0–1 + percentile</td><td>Ranking a big list; pairs with CVSS to find "severe <em>and</em> likely." Probabilistic and context-free; tune your threshold.</td></tr>
+    <tr><td><strong>SSVC</strong><br><span class="sv-l">CISA / SEI</span></td><td>A decision tree over exploitation, exposure, automatability and mission impact.</td><td>Track / Track* / Attend / Act</td><td>Forcing context and yielding an <em>action</em>, not a number. Needs inputs and judgment; not a single sortable value.</td></tr>
+    <tr><td><strong>LEV</strong><br><span class="sv-l">NIST CSWP 41</span></td><td>Probability a vuln has <em>already</em> been exploited, by integrating historical EPSS over time.</td><td>0–1 estimate</td><td>Filling KEV's recall gap (likely-exploited but not yet listed). New and derived; augment KEV/EPSS, don't replace them.</td></tr>
+  </table></div>
+
+  <p>The trap is sorting by CVSS and starting at the top. On this app that means twelve "High" findings with, for most, a sub-one-percent chance of exploitation — while the single finding that sits in EPSS's 96th percentile is buried in the middle because its CVSS is the same "High" as the rest. Exploitation signals are what break the tie.</p>
+
+  <figure><svg viewBox="0 0 760 300" role="img" aria-label="A funnel: 30 scanner findings narrow to 12 by CVSS High, 1 by EPSS over 10 percent, 0 by CISA KEV">
+<text x="20" y="22" class="t-h">FROM 30 FINDINGS TO A SHORTLIST — BY WHICH SIGNAL YOU TRUST</text>
+<text x="20" y="66" class="t-b">All scanner findings</text>
+<rect class="hl" x="250" y="48" width="470" height="30" rx="6"/><text x="712" y="68" text-anchor="end" class="t-b" style="fill:#fff">30</text>
+<text x="20" y="126" class="t-b">CVSS "High" or above</text>
+<rect class="warn" x="250" y="108" width="188" height="30" rx="6"/><text x="448" y="128" class="t-b" style="fill:#fff">12</text>
+<text x="20" y="186" class="t-b">EPSS ≥ 10% (likely soon)</text>
+<rect class="hl" x="250" y="168" width="20" height="30" rx="6"/><text x="280" y="188" class="t-b" style="fill:#fff">1</text>
+<text x="20" y="246" class="t-b">In CISA KEV (confirmed)</text>
+<rect class="risk" x="250" y="228" width="6" height="30" rx="3"/><text x="266" y="248" class="t-b" style="fill:#fff">0</text>
+<text x="20" y="286" class="t-s">Severity keeps 12 of 30; exploitation signals cut the urgent set to about one.</text>
+</svg><figcaption>Figure 2. The same 30 findings, filtered by different signals. CVSS severity barely narrows the list; EPSS and KEV tell you where to actually spend the next hour. Real counts from this app's scan.</figcaption></figure>
+
+  <p>In practice you do not pick one system, you stack them into a decision:</p>
+  <ol>
+    <li><strong>In KEV, or high LEV?</strong> Treat it as exploited. Fix now, whatever the CVSS says.</li>
+    <li><strong>High EPSS and real impact?</strong> This sprint. "Severe and likely" is the pair that matters.</li>
+    <li><strong>Neither, but internet-exposed and automatable?</strong> Let SSVC decide — Act, Attend or Track.</li>
+    <li><strong>Everything else.</strong> Patch on your normal cadence. Suppress with an expiry date and a reason, not forever.</li>
+  </ol>
+  <p>Run our thirty through that: nothing in KEV, one finding in EPSS's danger zone, and the honest fix for almost all of it is the same single action — move <code>axios</code> to a current major, which retires most of the list at once. The decision took longer than the fix.</p>
+
+  <h2 id="limits">5. What the scan does not tell you</h2>
+  <p>A clean-looking triage still hides four things that separate a checkbox from real dependency security. This is where most "run a scanner" advice stops, and where the interesting risk lives.</p>
+
+  <h3>Reachability: can your code even get there?</h3>
+  <p>A vulnerability in a function your application never calls is a finding, not a risk. Our app imports <code>axios</code> and calls exactly one thing, <code>axios.get()</code>. An advisory in a <code>lodash</code> template helper, or in an <code>axios</code> code path we never touch, may be completely unreachable from our call graph. Scanners match <em>versions</em>; they do not, by default, check whether your code reaches the vulnerable code.</p>
+
+  <figure><svg viewBox="0 0 760 270" role="img" aria-label="A call graph: the app reaches a vulnerable redirect handler, but never reaches a vulnerable lodash template function">
+<defs><marker id="d2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text x="20" y="22" class="t-h" style="fill:#34d399">REACHABLE — YOUR CODE CAN GET HERE</text>
+<rect class="core" x="20" y="40" width="130" height="44" rx="10"/><text x="85" y="66" text-anchor="middle" class="t-b">titleOf()</text>
+<rect class="n" x="200" y="40" width="130" height="44" rx="10"/><text x="265" y="62" text-anchor="middle" class="t-b">axios.get()</text><text x="265" y="78" text-anchor="middle" class="t-s">you call this</text>
+<rect class="n" x="380" y="40" width="150" height="44" rx="10"/><text x="455" y="62" text-anchor="middle" class="t-b">follow-redirects</text><text x="455" y="78" text-anchor="middle" class="t-s">HTTP redirect</text>
+<rect class="risk" x="580" y="40" width="160" height="44" rx="10"/><text x="660" y="62" text-anchor="middle" class="t-b">redirect parse</text><text x="660" y="78" text-anchor="middle" class="t-s">vulnerable · reached</text>
+<path class="ln" d="M150 62H196" marker-end="url(#d2)"/><path class="ln" d="M330 62H376" marker-end="url(#d2)"/><path class="ln" d="M530 62H576" marker-end="url(#d2)"/>
+<text x="20" y="150" class="t-h" style="fill:#6b7280">UNREACHABLE — NO CALL PATH FROM YOUR CODE</text>
+<rect class="core" x="20" y="168" width="130" height="44" rx="10"/><text x="85" y="194" text-anchor="middle" class="t-b">titleOf()</text>
+<rect class="risk" x="300" y="168" width="200" height="44" rx="10" style="opacity:.55"/><text x="400" y="190" text-anchor="middle" class="t-b">lodash _.template()</text><text x="400" y="206" text-anchor="middle" class="t-s">vulnerable · never called</text>
+<path class="lnd" d="M150 190H296"/><text x="225" y="182" text-anchor="middle" class="t-s" style="fill:#fb7185">✕ no path</text>
+</svg><figcaption>Figure 3. Reachability analysis asks a harder question than version matching: can your code actually reach the vulnerable function? A critical CVE in code you never call is near-zero risk — and it is often most of the list.</figcaption></figure>
+
+  <p>Reachability (call-graph) analysis is the highest-leverage way to cut noise. Tools such as OSV-Scanner's call analysis, Semgrep, and commercial SCA increasingly compute it. Treat "reachable" as a strong priority bump and "unreachable" as a defensible reason to wait — but remember reachability is hard across dynamic languages, reflection and configuration, so it lowers risk, it does not zero it.</p>
+
+  <h3>Dev vs build vs runtime: not every dependency ships</h3>
+  <p>Remember <code>lodash</code> was tagged <code>scope: optional</code> — it is a dev dependency. <code>npm audit</code> still called it <span class="sv-c">critical</span>, yet it never reaches production; it is not in the shipped bundle. Scope your production scan to runtime (<code>npm audit --omit=dev</code>) so you are not paged over code users can never touch.</p>
+  <div class="warnbox"><p><strong>But do not dismiss dev and build dependencies.</strong> They execute on your build machine, with your CI credentials and your source — which is exactly the SolarWinds target. A malicious or vulnerable dev dependency is a pipeline risk even though it never ships. The right move is to <em>separate</em> the two questions: "what threatens production?" (runtime deps) and "what threatens the build?" (dev and build deps), and scan for both, not to silence one.</p></div>
+
+  <h3>Fixability: the fix may not exist, or may be one your team won't take</h3>
+  <p>Look again at the tree: <code>follow-redirects@1.5.10</code> is pinned by <code>axios@0.19.0</code>. You cannot simply bump it, because axios asked for that version. You can bump the <em>parent</em> (the clean fix), or force the transitive version with an <code>overrides</code> block (<code>resolutions</code> in Yarn, constraints in pip) — which works, but you are now running a combination the maintainer never tested.</p>
+<pre><code>// package.json — force a safe transitive version, carefully
+"overrides": { "follow-redirects": "1.15.6" }</code></pre>
+  <p>And that is the <em>easy</em> case. Two harder ones come up constantly, and they are where most real backlogs live:</p>
+  <ul>
+    <li><strong>There is no fixed version.</strong> The advisory's "fixed in" field is empty — the maintainer has not shipped a patch, every released version is affected, or the package is abandoned. <code>npm audit</code> just says <em>"No fix available."</em> Upgrading cannot help you, so the scanner's one suggestion is a dead end.</li>
+    <li><strong>The fix is a major jump nobody wants to make.</strong> Even when a fixed version exists, it is often several majors ahead — our <code>axios 0.19</code> to a current release crosses breaking API changes. Developers are right to be wary: the new version is untested in your app and can break production. "Just upgrade" quietly assumes the upgrade is free, and it is not. That cost, not laziness, is why these findings sit for months.</li>
+  </ul>
+  <p>When you cannot, or should not, upgrade, you still have moves — in rough order of preference:</p>
+  <ol>
+    <li><strong>Shrink the risk first.</strong> Check reachability and exposure. An unreachable or internal-only finding may not need action this week, which turns a fire drill into a scheduled task.</li>
+    <li><strong>Mitigate in place.</strong> Avoid the vulnerable call path, validate input at the boundary, disable the affected feature, or block the pattern at a proxy or WAF. The CVE stays; the exploit path closes.</li>
+    <li><strong>Patch it yourself.</strong> Apply the fix with <code>patch-package</code>, a pinned fork, or an <code>overrides</code> to a patched build. You now own that combination, but you are no longer exposed.</li>
+    <li><strong>Isolate.</strong> Sandbox the component, drop its privileges, limit its network egress — contain the blast radius you cannot remove.</li>
+    <li><strong>Stage the upgrade behind tests.</strong> The reason teams fear upgrades is thin test coverage. Bump one major at a time behind contract and integration tests and a canary, and the upgrade becomes boring rather than refused. Update bots <em>plus</em> a real test suite are what make "just upgrade" actually safe.</li>
+    <li><strong>Accept, with an expiry.</strong> If it is low-risk and genuinely unfixable, record it as a VEX statement with a review date — never as a silent, permanent suppression.</li>
+  </ol>
+  <p>The deeper lesson: a chronic "no fix / won't upgrade" pile is a signal to reduce dependency surface and to weigh a library's maintenance health <em>before</em> you adopt it. Fixability is a selection criterion, not just a problem you discover later.</p>
+
+  <h3>Scanners find known bugs, not malice</h3>
+  <p>Every tool above matches against databases of <em>known, disclosed</em> vulnerabilities. None of them catches a freshly published typosquat, a hijacked package shipping a credential stealer, or a malicious <code>postinstall</code> script — because there is no CVE yet. That is a different detection problem (behavioural and provenance analysis, install-script review, tools like Socket and the OpenSSF work), and it is the subject later parts return to. A green SCA scan means "no <em>known</em> vulnerabilities," never "safe."</p>
+
+  <div class="box"><p><strong>Close the loop with VEX.</strong> When you decide a finding is unreachable or not applicable, record it as a <a href="https://www.cisa.gov/resources-tools/resources/minimum-requirements-vulnerability-exploitability-exchange-vex" target="_blank" rel="noopener">VEX</a> (Vulnerability Exploitability eXchange) statement attached to the SBOM. It tells downstream consumers — and your own team next quarter — "we looked, here is why it does not apply," so the same thirty findings are not re-triaged from scratch every scan.</p></div>
+
+  <h2 id="recipe">6. The reproducible recipe</h2>
+  <p>Everything in this post, as commands you can run on any Node project today:</p>
+<pre><code># 1. see what you actually depend on
+npm ls --all
+
+# 2. inventory it (store this with the release)
+npm sbom --sbom-format cyclonedx &gt; sbom.json
+# or, from a built image, any ecosystem:
+syft dir:. -o cyclonedx-json &gt; sbom.json
+
+# 3. scan, runtime only, and rank by exploitation risk
+npm audit --omit=dev
+grype sbom:./sbom.json          # shows EPSS + a blended risk score
+
+# 4. gate CI on what is both severe and likely, not on raw severity
+grype sbom:./sbom.json --fail-on high</code></pre>
+
+  <h2>Where to start this week</h2>
+  <ol class="check">
+    <li>Pick one service. Run <code>npm ls --all</code> (or your ecosystem's equivalent) and count direct vs transitive. Most of your risk lives in the transitive forest.</li>
+    <li>Generate an SBOM from its build and store it with the release artifact.</li>
+    <li>Scan runtime dependencies, then rank by EPSS and KEV before CVSS. Fix anything exploited or likely-exploited now.</li>
+    <li>For the rest, decide a fix cadence and record unreachable or dev-only findings as suppressions with an expiry — ideally as VEX.</li>
+    <li>Separately, scan dev and build dependencies as a <em>pipeline</em> risk, not a production one.</li>
+  </ol>
+
+  <h2>Next</h2>
+  <p>We scanned the dependencies, but we trusted the thing that assembled them. Part 2 moves up one link to the <strong>build pipeline and CI/CD</strong>: runners, GitHub Actions pinning, OIDC credentials and poisoned build steps — the SolarWinds layer, where a clean dependency tree can still ship a backdoor.</p>
+
+  <h2>References</h2>
+  <ul>
+    <li><a href="https://www.first.org/cvss/" target="_blank" rel="noopener">CVSS</a> and <a href="https://www.first.org/epss/" target="_blank" rel="noopener">EPSS</a> (FIRST)</li>
+    <li><a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener">CISA Known Exploited Vulnerabilities (KEV)</a></li>
+    <li><a href="https://www.cisa.gov/stakeholder-specific-vulnerability-categorization-ssvc" target="_blank" rel="noopener">CISA SSVC</a></li>
+    <li><a href="https://csrc.nist.gov/pubs/cswp/41/likely-exploited-vulnerabilities/ipd" target="_blank" rel="noopener">NIST CSWP 41 — Likely Exploited Vulnerabilities (LEV)</a></li>
+    <li><a href="https://github.com/anchore/syft" target="_blank" rel="noopener">Syft</a> and <a href="https://github.com/anchore/grype" target="_blank" rel="noopener">Grype</a> · <a href="https://google.github.io/osv-scanner/" target="_blank" rel="noopener">OSV-Scanner</a> (reachability)</li>
+    <li><a href="https://cyclonedx.org/" target="_blank" rel="noopener">CycloneDX</a> and <a href="https://spdx.dev/" target="_blank" rel="noopener">SPDX</a> · <a href="https://www.cisa.gov/resources-tools/resources/minimum-requirements-vulnerability-exploitability-exchange-vex" target="_blank" rel="noopener">VEX</a></li>
+  </ul>
+
+  <footer>
+    By <a href="/">Mohammad Arif</a>. Scan output is real, captured from the demo app on the date shown; vulnerability data and EPSS scores change daily, so your numbers will differ. Tool flags change between versions — check each project's docs.
+    Series: <a href="what-is-supply-chain-security.html">Overview</a> · <a href="/notes/kubernetes/k8s-part-2-supply-chain.html">Kubernetes supply chain</a>
+  </footer>
+</div>
+</body>
+</html>

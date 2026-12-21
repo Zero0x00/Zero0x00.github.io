@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Supply Chain Security: What It Includes and Why It Breaks | Mohammad Arif</title>
+  <meta name="description" content="A practical overview of supply chain security: what it actually includes — dependencies, build pipelines, artifacts, infrastructure, vendors and AI models — why it is a different problem from normal appsec, where the risk concentrates, and how defenders fight back. With maps and graphs." />
+  <meta name="author" content="Mohammad Arif" />
+  <link rel="canonical" href="https://mohdarif.com/notes/supply-chain/what-is-supply-chain-security.html" />
+  <meta property="og:title" content="Supply Chain Security: What It Includes and Why It Breaks" />
+  <meta property="og:description" content="What supply chain security actually covers, why one compromise reaches everyone downstream, and where to focus. The map of the whole problem." />
+  <meta property="og:type" content="article" />
+  <meta property="og:image" content="https://mohdarif.com/og-image.png" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <style>
+    :root {
+      --bg: #0b1120; --text: #e5e7eb; --muted: #9ca3af; --line: rgba(148,163,184,.28);
+      --accent: #38bdf8; --accent2: #a78bfa; --good: #34d399; --bad: #fb7185; --warn: #fbbf24; --code: #050816;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; color: var(--text); font-family: var(--sans); line-height: 1.75; font-size: 1.05rem;
+      background: radial-gradient(circle at 15% 0%, rgba(56,189,248,.16), transparent 26rem),
+                  radial-gradient(circle at 85% 0%, rgba(167,139,250,.13), transparent 24rem), var(--bg);
+    }
+    a { color: #7dd3fc; }
+    .wrap { max-width: 780px; margin: 0 auto; padding: 28px 20px 70px; }
+    .back { font-size: .9rem; text-decoration: none; color: var(--muted); }
+    .back:hover { color: #fff; }
+    header { margin: 34px 0 30px; padding-bottom: 26px; border-bottom: 1px solid var(--line); }
+    .eyebrow { color: var(--accent); font-weight: 800; letter-spacing: .12em; text-transform: uppercase; font-size: .76rem; }
+    h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.1; letter-spacing: -.03em; margin: 10px 0 14px; }
+    .sub { color: #cbd5e1; font-size: 1.15rem; margin: 0 0 14px; }
+    .byline { color: var(--muted); font-size: .88rem; }
+    h2 { font-size: 1.6rem; letter-spacing: -.02em; margin: 2.8rem 0 .6rem; line-height: 1.25; }
+    h3 { font-size: 1.12rem; margin: 1.8rem 0 .2rem; color: #fff; }
+    p { margin: .7rem 0; color: #d1d5db; }
+    code { font-family: var(--mono); font-size: .88em; background: rgba(148,163,184,.15); padding: 2px 6px; border-radius: 5px; color: #e0f2fe; }
+    pre { background: var(--code); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; overflow-x: auto; line-height: 1.6; margin: 1rem 0; }
+    pre code { background: none; padding: 0; font-size: .85rem; color: #dbeafe; }
+    .box { border-left: 4px solid var(--accent); background: rgba(56,189,248,.08); padding: 14px 18px; border-radius: 0 12px 12px 0; margin: 1.3rem 0; }
+    .box p { margin: .3rem 0; }
+    .box strong { color: #fff; }
+    .lead-box { border-left: 4px solid var(--accent2); background: rgba(167,139,250,.08); padding: 16px 20px; border-radius: 0 12px 12px 0; margin: 1.4rem 0; font-size: 1.08rem; }
+    ol, ul { padding-left: 1.3rem; } li { margin: .4rem 0; color: #d1d5db; }
+    table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: .93rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: #fff; }
+    .tbl { overflow-x: auto; }
+    .check { padding-left: 0; } .check li { list-style: none; }
+    .check li::before { content: "\2610 "; color: var(--accent); }
+    .series { list-style: none; padding-left: 0; }
+    .series li { margin: .55rem 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: rgba(5,8,22,.45); }
+    .series .tag { color: var(--accent); font-weight: 800; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; }
+    .series .soon { color: var(--muted); }
+
+    figure { margin: 1.6rem 0; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: rgba(5,8,22,.55); }
+    figure svg { display: block; width: 100%; height: auto; }
+    figcaption { color: var(--muted); font-size: .85rem; margin-top: 10px; line-height: 1.5; }
+    svg text { fill: var(--text); font-family: var(--sans); font-size: 13px; }
+    svg .t-s { font-size: 11px; fill: #cbd5e1; }
+    svg .t-h { font-size: 11px; font-weight: 800; letter-spacing: .1em; fill: var(--accent); }
+    svg .t-b { font-weight: 700; }
+    svg .n { fill: #111b2e; stroke: rgba(148,163,184,.5); stroke-width: 1.2; }
+    svg .hl { fill: rgba(56,189,248,.14); stroke: var(--accent); stroke-width: 1.6; }
+    svg .core { fill: rgba(167,139,250,.16); stroke: var(--accent2); stroke-width: 1.8; }
+    svg .risk { fill: rgba(251,113,133,.12); stroke: var(--bad); stroke-width: 1.2; }
+    svg .ok { fill: rgba(52,211,153,.12); stroke: var(--good); stroke-width: 1.2; }
+    svg .ln { stroke: #94a3b8; stroke-width: 1.4; fill: none; }
+    svg .ar { fill: #94a3b8; }
+    footer { margin-top: 3rem; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
+    @media (max-width: 600px) { body { font-size: 1rem; } }
+  </style>
+  <meta property="article:published_time" content="2026-12-20" />
+  <meta property="article:modified_time" content="2026-12-20" />
+  <meta property="article:author" content="https://mohdarif.com/" />
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Supply Chain Security: What It Includes and Why It Breaks",
+  "description": "A practical overview of supply chain security: what it actually includes — dependencies, build pipelines, artifacts, infrastructure, vendors and AI models — why it is a different problem from normal appsec, where the risk concentrates, and how defenders fight back.",
+  "url": "https://mohdarif.com/notes/supply-chain/what-is-supply-chain-security.html",
+  "mainEntityOfPage": "https://mohdarif.com/notes/supply-chain/what-is-supply-chain-security.html",
+  "datePublished": "2026-12-20",
+  "dateModified": "2026-12-20",
+  "inLanguage": "en-US",
+  "image": "https://mohdarif.com/og-image.png",
+  "author": {
+    "@type": "Person",
+    "@id": "https://mohdarif.com/#person",
+    "name": "Mohammad Arif",
+    "url": "https://mohdarif.com/"
+  },
+  "publisher": {
+    "@id": "https://mohdarif.com/#person"
+  },
+  "isPartOf": {
+    "@id": "https://mohdarif.com/notes/#blog"
+  },
+  "articleSection": "Supply Chain Security",
+  "keywords": [
+    "supply chain security",
+    "software supply chain",
+    "SBOM",
+    "third-party risk",
+    "CI/CD security",
+    "SolarWinds",
+    "Log4Shell",
+    "dependency security",
+    "AI model supply chain"
+  ]
+}
+  </script>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="/">← mohdarif.com</a> · <a class="back" href="/notes/">All notes</a>
+
+  <header>
+    <div class="eyebrow">Supply Chain Security Series · Start here</div>
+    <h1>Supply Chain Security: What It Includes and Why It Breaks</h1>
+    <p class="sub">The map of the whole problem — what counts as your supply chain, why one weak link reaches everyone downstream, and where to put your attention first.</p>
+    <div class="byline">By Mohammad Arif · 11 min read · Overview of the Supply Chain Security series</div>
+  </header>
+
+  <p>In December 2020, around 18,000 organizations installed a routine software update from a vendor they trusted. The update was signed. It arrived through the official channel. It carried a nation-state backdoor. Nobody was "hacked" in the way we usually picture it — no firewall was beaten, no password was guessed. The breach was <em>handed</em> to each victim by their own supply chain, through the exact update mechanism security teams tell everyone to keep current.</p>
+  <p>That is the whole idea in one story. The cheapest way into a hardened company is no longer its front door. It is the software, the build system, and the vendors that company already trusts and installs itself. This post is the map of that problem: what your supply chain actually includes, why it behaves differently from normal application security, and how to think about defending it. The rest of the series goes deep on each piece.</p>
+
+  <div class="lead-box">Supply chain security is the practice of securing everything you <strong>run but did not write</strong> — and everything that <strong>touches what you ship</strong> on its way to production.</div>
+
+  <h2>1. What "the supply chain" actually includes</h2>
+  <p>Most people hear "supply chain" and picture <code>npm</code> or <code>pip</code> packages. Those matter, but they are one link in a much longer chain. Your production system is not only the code your team wrote. It is a graph of upstream sources, and trust flows inward from every one of them into what finally runs.</p>
+
+  <figure><svg viewBox="0 0 760 400" role="img" aria-label="Six upstream sources funnel into your build and release, then into what you run and your users">
+<defs><marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<text x="20" y="20" class="t-h">TRUST FLOWS INWARD · EVERY SOURCE BECOMES CODE YOU RUN</text>
+<rect class="hl" x="20" y="40" width="210" height="44" rx="10"/><text x="125" y="67" text-anchor="middle" class="t-b">Open-source deps</text>
+<rect class="hl" x="20" y="98" width="210" height="44" rx="10"/><text x="125" y="125" text-anchor="middle" class="t-b">Build &amp; CI</text>
+<rect class="hl" x="20" y="156" width="210" height="44" rx="10"/><text x="125" y="183" text-anchor="middle" class="t-b">Artifacts &amp; registries</text>
+<rect class="hl" x="20" y="214" width="210" height="44" rx="10"/><text x="125" y="241" text-anchor="middle" class="t-b">Infrastructure as code</text>
+<rect class="hl" x="20" y="272" width="210" height="44" rx="10"/><text x="125" y="299" text-anchor="middle" class="t-b">Third-party &amp; SaaS</text>
+<rect class="hl" x="20" y="330" width="210" height="44" rx="10"/><text x="125" y="357" text-anchor="middle" class="t-b">AI/ML models &amp; data</text>
+<path class="ln" d="M230 62L326 190" marker-end="url(#m1)"/>
+<path class="ln" d="M230 120L326 194" marker-end="url(#m1)"/>
+<path class="ln" d="M230 178L326 198" marker-end="url(#m1)"/>
+<path class="ln" d="M230 236L326 202" marker-end="url(#m1)"/>
+<path class="ln" d="M230 294L326 206" marker-end="url(#m1)"/>
+<path class="ln" d="M230 352L326 210" marker-end="url(#m1)"/>
+<rect class="core" x="330" y="140" width="150" height="120" rx="12"/><text x="405" y="192" text-anchor="middle" class="t-b">Your build</text><text x="405" y="212" text-anchor="middle" class="t-b">&amp; release</text><text x="405" y="232" text-anchor="middle" class="t-s">pipeline</text>
+<path class="ln" d="M480 200H536" marker-end="url(#m1)"/>
+<rect class="n" x="540" y="170" width="200" height="60" rx="10"/><text x="640" y="196" text-anchor="middle" class="t-b">What you run</text><text x="640" y="214" text-anchor="middle" class="t-s">production</text>
+<text x="640" y="258" text-anchor="middle" class="t-s">→ then your users &amp; customers</text>
+</svg><figcaption>Figure 1. The supply chain is every source that feeds what you run. Each one becomes code you execute but did not write — and an attacker needs only one of them.</figcaption></figure>
+
+  <p>Spelled out, your supply chain includes:</p>
+  <ul>
+    <li><strong>Open-source dependencies</strong> — the libraries you declared, plus the transitive ones they pull in, often ten times larger and almost never reviewed.</li>
+    <li><strong>The build and CI system</strong> — runners, build scripts, caches, GitHub and GitLab Actions, and the credentials they hold. A compromised build step can alter a perfectly clean source tree.</li>
+    <li><strong>Artifacts and registries</strong> — the container images, packages and the registries and CDNs that store and distribute them.</li>
+    <li><strong>Infrastructure as code</strong> — Terraform modules, Helm charts and Ansible roles, themselves pulled from public sources.</li>
+    <li><strong>Third-party and SaaS vendors</strong> — commercial agents, SDKs, and the SaaS apps you grant tokens and data to. Their breach becomes your breach.</li>
+    <li><strong>AI/ML models and datasets</strong> — pretrained models and training data pulled from public hubs, a fast-growing and under-checked link.</li>
+  </ul>
+  <p>Why does this matter so much? Because of how little of a modern application you actually wrote.</p>
+
+  <figure><svg viewBox="0 0 760 120" role="img" aria-label="A single bar showing about 15 percent first-party code and 85 percent third-party code">
+<text x="30" y="22" class="t-h">A TYPICAL APPLICATION, BY ORIGIN (APPROXIMATE)</text>
+<rect class="ok" x="30" y="38" width="105" height="40" rx="6"/>
+<rect class="hl" x="135" y="38" width="595" height="40" rx="6"/>
+<text x="82" y="100" text-anchor="middle" class="t-s">~15% yours</text>
+<text x="432" y="100" text-anchor="middle" class="t-s">~85% third-party code you did not write or review</text>
+</svg><figcaption>Figure 2. Most of what you ship is other people's code. The exact split varies by stack; the proportion is the point.</figcaption></figure>
+
+  <h2>2. Why it is a different problem</h2>
+  <p>Normal application security asks: is <em>my</em> code safe? Supply chain security asks a harder question: is everything my code <em>depends on and trusts</em> safe, and can I even see it? Two properties make this its own discipline.</p>
+  <p><strong>It arrives inside trust.</strong> The malicious payload is signed, named, and delivered exactly the way legitimate software is. Your firewall, your code review, your "only install from official sources" rule — all of them wave it through, because by every signal they check, it is legitimate.</p>
+  <p><strong>It scales.</strong> This is what makes it worth an attacker's patience. Breaching you directly compromises one target. Compromising something you depend on compromises everyone who depends on it, automatically, on their next pull or update.</p>
+
+  <figure><svg viewBox="0 0 760 300" role="img" aria-label="Direct attack reaches one target; a supply-chain attack reaches many victims through one upstream dependency">
+<defs><marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ar"/></marker></defs>
+<line x1="380" y1="20" x2="380" y2="280" class="ln" style="stroke-dasharray:5 6; stroke:rgba(148,163,184,.4)"/>
+<text x="30" y="26" class="t-h" style="fill:#fb7185">DIRECT ATTACK</text>
+<rect class="risk" x="40" y="115" width="120" height="50" rx="10"/><text x="100" y="145" text-anchor="middle" class="t-b">Attacker</text>
+<path class="ln" d="M160 140H232" marker-end="url(#m2)"/>
+<rect class="n" x="235" y="115" width="110" height="50" rx="10"/><text x="290" y="145" text-anchor="middle" class="t-b">Target</text>
+<text x="40" y="205" class="t-s">One compromise, one victim.</text>
+<text x="410" y="26" class="t-h" style="fill:#fb7185">SUPPLY-CHAIN ATTACK</text>
+<rect class="risk" x="410" y="42" width="120" height="44" rx="10"/><text x="470" y="69" text-anchor="middle" class="t-b">Attacker</text>
+<path class="ln" d="M470 86V108" marker-end="url(#m2)"/>
+<rect class="hl" x="408" y="110" width="124" height="44" rx="10"/><text x="470" y="137" text-anchor="middle" class="t-b">Upstream dep</text>
+<circle class="n" cx="690" cy="60" r="11"/><circle class="n" cx="690" cy="100" r="11"/><circle class="n" cx="690" cy="140" r="11"/><circle class="n" cx="690" cy="180" r="11"/><circle class="n" cx="690" cy="220" r="11"/>
+<path class="ln" d="M532 132L676 62" marker-end="url(#m2)"/>
+<path class="ln" d="M532 132L676 100" marker-end="url(#m2)"/>
+<path class="ln" d="M532 132L676 140" marker-end="url(#m2)"/>
+<path class="ln" d="M532 132L676 180" marker-end="url(#m2)"/>
+<path class="ln" d="M532 132L676 220" marker-end="url(#m2)"/>
+<text x="600" y="248" text-anchor="middle" class="t-s">One compromise reaches everyone</text><text x="600" y="266" text-anchor="middle" class="t-s">downstream — at once, via a trusted update.</text>
+</svg><figcaption>Figure 3. Why supply-chain attacks pay off: the reach of one compromise is the whole downstream, not a single target.</figcaption></figure>
+
+  <p>The named incidents each broke a different assumption, and together they define the shape of the problem:</p>
+  <div class="tbl"><table>
+    <tr><th>Incident</th><th>What it broke</th></tr>
+    <tr><td><strong>SolarWinds</strong> (2020)</td><td>Trust in your own <strong>build</strong>. A clean source repo means nothing if the pipeline that builds it is compromised.</td></tr>
+    <tr><td><strong>Log4Shell</strong> (2021)</td><td>Trust in <strong>visibility</strong>. A critical flaw in a library most teams did not know they were running, several layers deep.</td></tr>
+    <tr><td><strong>xz-utils</strong> (2024)</td><td>Trust in <strong>people</strong>. A patient attacker became a trusted maintainer, then planted a backdoor. Human trust is part of the chain.</td></tr>
+  </table></div>
+
+  <h2>3. Where the risk concentrates</h2>
+  <p>You cannot secure every link at once, and you should not try. Some links are everyday, high-probability risk; others are rare but catastrophic. A rough way to think about it:</p>
+
+  <figure><svg viewBox="0 0 760 420" role="img" aria-label="A likelihood by impact map placing supply-chain domains in quadrants">
+<rect class="n" x="140" y="50" width="285" height="150" rx="4" opacity=".4"/>
+<rect class="risk" x="425" y="50" width="285" height="150" rx="4"/>
+<rect class="ok" x="140" y="200" width="285" height="150" rx="4"/>
+<rect class="n" x="425" y="200" width="285" height="150" rx="4" opacity=".4"/>
+<line x1="140" y1="200" x2="710" y2="200" class="ln" style="stroke-dasharray:4 5"/>
+<line x1="425" y1="50" x2="425" y2="350" class="ln" style="stroke-dasharray:4 5"/>
+<text x="425" y="380" text-anchor="middle" class="t-h">LIKELIHOOD →</text>
+<text x="118" y="200" text-anchor="middle" class="t-h" transform="rotate(-90 118 200)">IMPACT →</text>
+<text x="700" y="68" text-anchor="end" class="t-s" style="fill:#fb7185">watch first</text>
+<circle cx="610" cy="110" r="7" class="hl"/><text x="598" y="106" text-anchor="end" class="t-b">Open-source deps</text>
+<circle cx="250" cy="100" r="7" class="hl"/><text x="264" y="96" class="t-b">Build / CI compromise</text>
+<circle cx="560" cy="165" r="7" class="hl"/><text x="548" y="161" text-anchor="end" class="t-b">Third-party &amp; SaaS</text>
+<circle cx="470" cy="215" r="7" class="hl"/><text x="484" y="219" class="t-b">AI/ML models ↑</text>
+<circle cx="300" cy="275" r="7" class="hl"/><text x="314" y="279" class="t-b">Infrastructure as code</text>
+</svg><figcaption>Figure 4. A prioritization map, not a measurement. Open-source dependencies are the daily grind; a build compromise is rarer but devastating; AI/ML supply chain risk is rising fast. Place your own stack on it.</figcaption></figure>
+
+  <p>For most teams the honest order is: <strong>open-source dependencies first</strong> (they are where attacks land every week), then the <strong>build pipeline</strong> (rare but it owns everything), then <strong>third-party and AI/ML</strong> as those links grow. Your map may differ — a company that ships firmware or runs a model-heavy product should move those up.</p>
+
+  <h2>4. The anatomy of a supply-chain attack</h2>
+  <p>Almost every incident follows the same four beats. Knowing them tells you where a control actually helps.</p>
+  <ol>
+    <li><strong>Get in.</strong> Compromise an upstream link — a typosquatted package, a stolen publish token, a hijacked maintainer account, or a weak CI step.</li>
+    <li><strong>Blend in.</strong> Ship the payload as a normal release or build output, so code review and signatures still pass.</li>
+    <li><strong>Ride trust.</strong> The malicious artifact is delivered the legitimate way — signed, named, through the update channel.</li>
+    <li><strong>Fan out.</strong> Every downstream consumer installs it automatically on their next pull. One compromise, many victims.</li>
+  </ol>
+  <p>Defenses that only guard your own code miss all four beats, because none of them happen in your code. That is why supply chain security needs its own controls.</p>
+
+  <h2>5. How defenders fight back: know, limit, verify</h2>
+  <p>Strip away the tooling and every supply-chain control is one of three moves.</p>
+  <div class="tbl"><table>
+    <tr><th>Move</th><th>The question it answers</th><th>What it looks like in practice</th></tr>
+    <tr><td><strong>Know</strong></td><td>What is actually in what I ship?</td><td>An inventory (SBOM) for every build, stored and searchable, so the next Log4Shell is a one-hour query, not a two-week hunt.</td></tr>
+    <tr><td><strong>Limit</strong></td><td>How much can any one link do?</td><td>Least-privilege, short-lived pipeline credentials; isolated builds; a vetted internal mirror; minimal vendor scopes.</td></tr>
+    <tr><td><strong>Verify</strong></td><td>Is this the thing we built, from the source we reviewed?</td><td>Pinning by hash and digest, signing (Sigstore), build provenance and SLSA, enforced at deploy so "trusted" means "verified," not "familiar."</td></tr>
+  </table></div>
+  <p>None of this needs to land at once. Do <strong>know</strong> and the easy half of <strong>verify</strong> first — inventory and scanning — and you remove most of your real risk. The rest is depth, applied first to whatever you publish to others or run with the most privilege.</p>
+
+  <h2>The series: going deeper</h2>
+  <p>This overview is the map. Each part below takes one link and goes deep — the real attacks, the tools, and the enterprise controls that hold.</p>
+  <ul class="series">
+    <li><span class="tag">Part 1 · Live</span><br><a href="/notes/supply-chain/part-1-software-supply-chain.html"><strong>Open-Source Dependencies</strong></a> — direct and transitive deps, SBOMs, scanning, and prioritizing what to fix with CVSS, KEV, EPSS, SSVC and LEV.</li>
+    <li><span class="tag soon">Part 2 · Coming</span><br><strong>The Build Pipeline &amp; CI/CD</strong> — runners, GitHub Actions, OIDC, poisoned steps and secret exposure.</li>
+    <li><span class="tag soon">Part 3 · Coming</span><br><strong>Third-Party, Vendor &amp; SaaS</strong> — OAuth app blast radius, vendor breaches, token scopes and data access.</li>
+    <li><span class="tag soon">Part 4 · Coming</span><br><strong>The AI/ML Model Supply Chain</strong> — poisoned models and datasets, model hubs, and malicious serialized model files.</li>
+  </ul>
+
+  <h2>Where to start this week</h2>
+  <ol class="check">
+    <li>Pick one service and generate an SBOM for its latest build. Can you list every component in it?</li>
+    <li>Put a dependency scanner in that repo's CI and fail the build on critical, fixable findings.</li>
+    <li>Find your longest-lived pipeline secret and write down what it can reach. That is your worst-case blast radius.</li>
+    <li>Read <a href="/notes/supply-chain/part-1-software-supply-chain.html">Part 1</a> and apply its rollout order to that one service before scaling out.</li>
+  </ol>
+
+  <h2>References</h2>
+  <ul>
+    <li><a href="https://slsa.dev/" target="_blank" rel="noopener">SLSA</a> (Supply-chain Levels for Software Artifacts)</li>
+    <li><a href="https://www.sigstore.dev/" target="_blank" rel="noopener">Sigstore</a> — signing, provenance and transparency</li>
+    <li><a href="https://www.cisa.gov/supply-chain-integrity" target="_blank" rel="noopener">CISA — software supply chain guidance</a></li>
+    <li><a href="https://csrc.nist.gov/projects/ssdf" target="_blank" rel="noopener">NIST Secure Software Development Framework (SP 800-218)</a></li>
+    <li><a href="https://owasp.org/www-project-software-component-verification-standard/" target="_blank" rel="noopener">OWASP Software Component Verification Standard</a></li>
+  </ul>
+
+  <footer>
+    By <a href="/">Mohammad Arif</a>. Figures are illustrative; the proportions and placements are judgment aids, not measurements. Start with the one service in front of you.
+    Series: <a href="/notes/supply-chain/part-1-software-supply-chain.html">Part 1: The Software Supply Chain</a>
+  </footer>
+</div>
+</body>
+</html>

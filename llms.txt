@@ -7,6 +7,8 @@
 - [All notes and writing](https://mohdarif.com/notes/): index of every write-up
 
 ## Featured write-ups
+- [Supply Chain Security: What It Includes and Why It Breaks](https://mohdarif.com/notes/supply-chain/what-is-supply-chain-security.html): Overview and start of the supply chain security series: what supply chain security actually includes (dependencies, build, artifacts, infrastructure, vendors, AI models), why one weak link reaches everyone downstream, and where to focus — with a landscape map, blast-radius graph and risk matrix.
+- [Supply Chain Security Series, Part 1: Open-Source Dependencies](https://mohdarif.com/notes/supply-chain/part-1-software-supply-chain.html): Part 1, hands-on: build a tiny app, see direct vs transitive dependencies, generate an SBOM, scan it, and prioritize what to actually fix with CVSS, npm audit, CISA KEV, EPSS, SSVC and NIST LEV — plus reachability, dev dependencies and the limits scanners hit.
 - [JWT Security: Attacks and Server-Side Validation](https://mohdarif.com/notes/web-security/jwt-security.html): How JWT attacks work (alg, kid, jku, jwk, weak secrets, claim and authorization flaws) and how to prevent each one with server-side validation.
 - [Kubernetes Series, Part 1: How Kubernetes Works](https://mohdarif.com/notes/kubernetes/k8s-part-1-introduction.html): Part 1 of a Kubernetes security series: cluster architecture, how a request flows, and the core objects, with diagrams.
 - [Kubernetes Series, Part 2: Supply Chain Security](https://mohdarif.com/notes/kubernetes/k8s-part-2-supply-chain.html): Part 2 of a Kubernetes security series: check what goes into your images and manifests with Syft, Grype, Trivy, kube-linter and kubesec, and choose a registry safely.
